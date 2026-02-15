@@ -4,6 +4,8 @@ An unofficial [OpenAPI 3.0](https://www.openapis.org/) specification for the [X-
 
 This spec allows you to explore, test, and integrate with the Gateway API using any OpenAPI-compatible tool.
 
+**[Browse the interactive API docs](https://lyestarzalt.github.io/X-Plane-getaway-OpenAPI/)**
+
 ## What is the X-Plane Scenery Gateway?
 
 The [Scenery Gateway](https://gateway.x-plane.com) is the world's largest open-source airport scenery database for X-Plane flight simulator. Community artists submit airport scenery packs, which are reviewed by moderators and included in future versions of X-Plane.

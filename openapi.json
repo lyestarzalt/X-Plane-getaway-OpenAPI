@@ -1,0 +1,795 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "X-Plane Scenery Gateway API",
+    "description": "The X-Plane Scenery Gateway API provides access to the world's largest open-source airport scenery database for X-Plane flight simulator. Use this API to browse airports, download scenery packs, and upload your own scenery contributions.\n\n**Please note:** There is currently no metering on the Gateway API, but please be considerate of server load and avoid making unnecessary requests.\n\nFor more information, visit the [Gateway website](https://gateway.x-plane.com).",
+    "version": "1.0.0",
+    "contact": {
+      "name": "X-Plane Scenery Gateway",
+      "url": "https://gateway.x-plane.com"
+    },
+    "license": {
+      "name": "X-Plane Gateway Terms",
+      "url": "https://gateway.x-plane.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://gateway.x-plane.com/apiv1",
+      "description": "Production Gateway API"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Airports",
+      "description": "Browse and search airports in the Gateway database"
+    },
+    {
+      "name": "Scenery",
+      "description": "Download and upload scenery packs"
+    },
+    {
+      "name": "Metadata",
+      "description": "Get metadata field definitions"
+    },
+    {
+      "name": "Stats",
+      "description": "Gateway database statistics"
+    },
+    {
+      "name": "Releases",
+      "description": "X-Plane release information and scenery pack inclusion"
+    }
+  ],
+  "paths": {
+    "/airports": {
+      "get": {
+        "tags": ["Airports"],
+        "summary": "Get All Airports",
+        "description": "Returns an array of airport objects representing all known airports in the database. **Warning:** This returns over 41,000 airports. Please cache results and avoid frequent requests.",
+        "operationId": "getAllAirports",
+        "responses": {
+          "200": {
+            "description": "Successful response with all airports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "airports": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AirportSummary"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Total number of airports returned",
+                      "example": 37245
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/airport/{airportCode}": {
+      "get": {
+        "tags": ["Airports"],
+        "summary": "Get a Single Airport",
+        "description": "Returns the airport with the specified airport code, plus all uploaded/accepted/approved (not declined) scenery information. Use this to find the latest approved file, all files by a particular user, or all files with a certain type (2D/3D) or specific scenery features.",
+        "operationId": "getAirport",
+        "parameters": [
+          {
+            "name": "airportCode",
+            "in": "path",
+            "required": true,
+            "description": "Airport identifier code (most often an ICAO identifier, e.g., KBOS, KLAX, EGLL)",
+            "schema": {
+              "type": "string"
+            },
+            "examples": {
+              "boston": {
+                "value": "KBOS",
+                "summary": "Boston Logan International"
+              },
+              "losAngeles": {
+                "value": "KLAX",
+                "summary": "Los Angeles International"
+              },
+              "heathrow": {
+                "value": "EGLL",
+                "summary": "London Heathrow"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response with airport details and scenery packs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "airport": {
+                      "$ref": "#/components/schemas/AirportDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Airport not found"
+          }
+        }
+      }
+    },
+    "/scenery/{sceneryId}": {
+      "get": {
+        "tags": ["Scenery"],
+        "summary": "Get Scenery",
+        "description": "Returns the master ZIP blob and associated metadata for the specified scenery pack. The ZIP file is base64-encoded in the masterZipBlob field — you'll need to base64-decode it and write it to a .zip file to use it.",
+        "operationId": "getScenery",
+        "parameters": [
+          {
+            "name": "sceneryId",
+            "in": "path",
+            "required": true,
+            "description": "The scenery pack's unique identifier within the Gateway system",
+            "schema": {
+              "type": "integer"
+            },
+            "examples": {
+              "example1": {
+                "value": 1753,
+                "summary": "Sample scenery pack ID"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response with scenery pack data including the base64-encoded ZIP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scenery": {
+                      "$ref": "#/components/schemas/SceneryPackFull"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scenery pack not found"
+          }
+        }
+      }
+    },
+    "/scenery": {
+      "put": {
+        "tags": ["Scenery"],
+        "summary": "Put Scenery (Upload)",
+        "description": "Uploads a scenery pack to the Gateway server.\n\n**This is probably not the way you want to upload scenery.** The built-in WED (WorldEditor) uploader provides validation of your scenery pack to ensure that no uploaded airport will break the X-Plane sim. If your scenery packs are found to be sidestepping this validation by accessing the Put Scenery API directly, the Gateway moderation staff may ban your account from future uploads.\n\nPlease use WED for all scenery uploads: https://developer.x-plane.com/tools/worldeditor/\n\nAuthentication information must be embedded with each upload request. On success, a scenery ID is returned that can be used with Get Scenery. The scenery record is not available via Get Airport until it is accepted by a moderator; however, Get Scenery using the scenery ID will always provide access to the file.",
+        "operationId": "putScenery",
+        "requestBody": {
+          "required": true,
+          "description": "Scenery pack upload payload. Use the WED uploader instead of calling this endpoint directly.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Request body details are intentionally omitted. Please use WED for scenery uploads."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Scenery pack uploaded successfully. Returns a scenery ID that can be used with Get Scenery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sceneryId": {
+                      "type": "integer",
+                      "description": "The unique identifier assigned to the uploaded scenery pack"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed — invalid or missing credentials"
+          },
+          "400": {
+            "description": "Invalid request payload"
+          }
+        }
+      }
+    },
+    "/metadata": {
+      "get": {
+        "tags": ["Metadata"],
+        "summary": "Get Metadata Fields",
+        "description": "Returns the optional metadata field names recognized in scenery pack uploads. Individual scenery packs (available in a Get Scenery call) have values for zero or more of these metadata fields.",
+        "operationId": "getMetadata",
+        "responses": {
+          "200": {
+            "description": "Successful response with metadata field names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata_names": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Array of recognized metadata field names",
+                      "example": [
+                        "city",
+                        "country",
+                        "datum_lat",
+                        "datum_lon",
+                        "faa_code",
+                        "iata_code",
+                        "icao_code",
+                        "local_authority",
+                        "local_code",
+                        "region_code",
+                        "state",
+                        "transition_alt",
+                        "transition_level"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "tags": ["Stats"],
+        "summary": "Get Stats",
+        "description": "Returns metrics about the Gateway's airport database, including total airports, scenery packs, 3D scenery count, and registered artists.",
+        "operationId": "getStats",
+        "responses": {
+          "200": {
+            "description": "Successful response with Gateway statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayStats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/releases": {
+      "get": {
+        "tags": ["Releases"],
+        "summary": "Get Releases",
+        "description": "Returns the dates at which all recommended airports in the Gateway database were exported for inclusion in various versions of X-Plane. Use this together with Get Released Scenery Packs to determine if a given scenery pack was present in a particular version.",
+        "operationId": "getReleases",
+        "responses": {
+          "200": {
+            "description": "Successful response with release information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Release"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release/{xplaneVersion}": {
+      "get": {
+        "tags": ["Releases"],
+        "summary": "Get Released Scenery Packs",
+        "description": "Returns a list of all Gateway scenery pack IDs that were included in the specified version of X-Plane.",
+        "operationId": "getReleasedSceneryPacks",
+        "parameters": [
+          {
+            "name": "xplaneVersion",
+            "in": "path",
+            "required": true,
+            "description": "The X-Plane version string (e.g., 10.30, 11.00, 12.00)",
+            "schema": {
+              "type": "string"
+            },
+            "examples": {
+              "v1030": {
+                "value": "10.30",
+                "summary": "X-Plane 10.30"
+              },
+              "v1100": {
+                "value": "11.00",
+                "summary": "X-Plane 11.00"
+              },
+              "v1200": {
+                "value": "12.00",
+                "summary": "X-Plane 12.00"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response with list of scenery pack IDs included in the release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "SceneryPacks": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "List of scenery pack IDs included in this X-Plane release"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Release version not found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AirportSummary": {
+        "type": "object",
+        "description": "Summary airport object returned in the Get All Airports call",
+        "properties": {
+          "AirportCode": {
+            "type": "string",
+            "description": "Airport identifier code (most often an ICAO identifier)",
+            "example": "KLAX"
+          },
+          "AirportName": {
+            "type": "string",
+            "description": "The full airport name",
+            "example": "Los Angeles Intl"
+          },
+          "AirportClass": {
+            "type": "string",
+            "nullable": true,
+            "description": "Currently unused"
+          },
+          "Latitude": {
+            "type": "number",
+            "format": "double",
+            "description": "The latitude, in degrees, of the airport",
+            "example": 33.9425
+          },
+          "Longitude": {
+            "type": "number",
+            "format": "double",
+            "description": "The longitude, in degrees, of the airport",
+            "example": -118.408
+          },
+          "Elevation": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The elevation, in feet above mean sea level, of the airport",
+            "example": 126
+          },
+          "Deprecated": {
+            "type": "string",
+            "nullable": true,
+            "description": "Deprecation status of the airport (null if not deprecated)"
+          },
+          "DeprecatedInFavorOf": {
+            "type": "string",
+            "nullable": true,
+            "description": "Airport code that this airport has been deprecated in favor of (null if not deprecated)"
+          },
+          "ExcludeSubmissions": {
+            "type": "integer",
+            "description": "Whether submissions are excluded for this airport (0 = submissions allowed)",
+            "example": 0
+          },
+          "AcceptedSceneryCount": {
+            "type": "integer",
+            "description": "The number of scenery packs that have been accepted by the Gateway moderators",
+            "example": 5
+          },
+          "ApprovedSceneryCount": {
+            "type": "integer",
+            "description": "The number of scenery packs that have been approved by the Gateway moderators",
+            "example": 3
+          },
+          "RecommendedSceneryId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The scenery pack identifier for the recommended pack (zero or null if there is no recommended pack)",
+            "example": 1753
+          },
+          "Status": {
+            "type": "string",
+            "description": "Current status of the airport",
+            "enum": ["Scenery Submitted", "Awaiting Scenery"],
+            "example": "Scenery Submitted"
+          },
+          "SceneryType": {
+            "type": "integer",
+            "description": "The number of scenery packs available for this airport that feature 3D scenery",
+            "example": 2
+          },
+          "SubmissionCount": {
+            "type": "integer",
+            "description": "The number of scenery packs uploaded for this airport, minus any declined",
+            "example": 7
+          },
+          "checkedOutBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Username of the Gateway artist who has checked out the airport (null if no checkout)",
+            "example": null
+          },
+          "checkOutEndDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the current checkout will expire (null if no checkout)",
+            "example": null
+          },
+          "attributes": {
+            "type": "string",
+            "nullable": true,
+            "description": "A comma-separated list of applicable airport attributes. Possible values include null, \"3\", \"4\", \"3,4\", \"4,3\", etc.",
+            "example": "3,4"
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "description": "Key/value of the metadata fields of the recommended scenery pack (or the most recent approved or submitted pack)",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AirportDetail": {
+        "type": "object",
+        "description": "Detailed airport object returned in the Get a Single Airport call",
+        "properties": {
+          "icao": {
+            "type": "string",
+            "description": "Airport identifier code (most often an ICAO identifier)",
+            "example": "KBOS"
+          },
+          "airportName": {
+            "type": "string",
+            "description": "The full airport name",
+            "example": "Boston Logan Intl"
+          },
+          "airportClass": {
+            "type": "string",
+            "nullable": true,
+            "description": "Currently unused"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "description": "The latitude, in degrees, of the airport",
+            "example": 42.3631
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "description": "The longitude, in degrees, of the airport",
+            "example": -71.0064
+          },
+          "elevation": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The elevation, in feet above mean sea level, of the airport",
+            "example": 20
+          },
+          "acceptedSceneryCount": {
+            "type": "integer",
+            "description": "The number of scenery packs that have been accepted by the Gateway moderators",
+            "example": 3
+          },
+          "approvedSceneryCount": {
+            "type": "integer",
+            "description": "The number of scenery packs that have been approved by the Gateway moderators",
+            "example": 2
+          },
+          "recommendedSceneryId": {
+            "type": "integer",
+            "description": "The scenery pack identifier for the recommended pack (zero if none)",
+            "example": 1753
+          },
+          "checkedOutBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Username of the Gateway artist who has checked out the airport (null if no checkout)"
+          },
+          "checkOutEndDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the current checkout will expire (null if no checkout)"
+          },
+          "attributes": {
+            "type": "string",
+            "nullable": true,
+            "description": "A comma-separated list of applicable airport attributes"
+          },
+          "scenery": {
+            "type": "array",
+            "description": "Array of scenery pack objects for this airport",
+            "items": {
+              "$ref": "#/components/schemas/SceneryPackSummary"
+            }
+          }
+        }
+      },
+      "SceneryPackSummary": {
+        "type": "object",
+        "description": "Scenery pack metadata (without the ZIP blob) as returned in Get a Single Airport",
+        "properties": {
+          "sceneryId": {
+            "type": "integer",
+            "description": "The scenery pack's unique identifier within the Gateway system",
+            "example": 1753
+          },
+          "parentId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "If this scenery pack was created by modifying another, this is the ID of the parent pack (null if not derived from another pack)",
+            "example": 319
+          },
+          "userId": {
+            "type": "integer",
+            "description": "The unique identifier of the artist that submitted this scenery pack",
+            "example": 42
+          },
+          "userName": {
+            "type": "string",
+            "description": "The username of the artist that submitted this pack",
+            "example": "AirportDesigner01"
+          },
+          "dateUploaded": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway received the scenery pack submission"
+          },
+          "dateAccepted": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators acknowledged the upload"
+          },
+          "dateApproved": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators approved the scenery pack"
+          },
+          "dateDeclined": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators declined the scenery pack"
+          },
+          "type": {
+            "type": "string",
+            "description": "Scenery type",
+            "enum": ["3D", "2D"],
+            "example": "3D"
+          },
+          "features": {
+            "type": "string",
+            "nullable": true,
+            "description": "A comma-separated list of applicable scenery features. Possible values include null, \"1\", \"2\", \"1,2\", etc.",
+            "example": "1,2"
+          },
+          "artistComments": {
+            "type": "string",
+            "nullable": true,
+            "description": "Comments from when the artist submitted the scenery pack",
+            "example": "Updated taxiway markings and added terminal building"
+          },
+          "moderatorComments": {
+            "type": "string",
+            "nullable": true,
+            "description": "Semicolon-separated list of all comments made by the moderator",
+            "example": "Looks great; Approved for inclusion"
+          },
+          "DateAdded": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the scenery pack was added (PascalCase alias of dateUploaded)"
+          },
+          "DateAccepted": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators accepted the pack (PascalCase alias of dateAccepted)"
+          },
+          "DateApproved": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators approved the pack (PascalCase alias of dateApproved)"
+          },
+          "DateDeclined": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The date at which the Gateway moderators declined the pack (PascalCase alias of dateDeclined)"
+          },
+          "Status": {
+            "type": "string",
+            "description": "The scenery pack's current status",
+            "enum": ["Uploaded", "Accepted", "Approved", "Declined", "Unknown"],
+            "example": "Approved"
+          }
+        }
+      },
+      "SceneryPackFull": {
+        "type": "object",
+        "description": "Full scenery pack object including the base64-encoded ZIP file, as returned in Get Scenery",
+        "properties": {
+          "sceneryId": {
+            "type": "integer",
+            "description": "The scenery pack's unique identifier within the Gateway system",
+            "example": 1753
+          },
+          "parentId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "If this scenery pack was created by modifying another, this is the ID of the parent pack (null if not derived from another pack)",
+            "example": 319
+          },
+          "icao": {
+            "type": "string",
+            "description": "Airport identifier code (most often an ICAO identifier)",
+            "example": "KBOS"
+          },
+          "aptName": {
+            "type": "string",
+            "description": "The name of the airport, as set in its apt.dat file",
+            "example": "Boston Logan Intl"
+          },
+          "userId": {
+            "type": "integer",
+            "description": "The unique identifier of the artist that submitted this scenery pack",
+            "example": 287
+          },
+          "userName": {
+            "type": "string",
+            "description": "The username of the artist that submitted this pack"
+          },
+          "dateUploaded": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The date at which the Gateway received the scenery pack submission"
+          },
+          "dateAccepted": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The date at which the Gateway moderators acknowledged the upload"
+          },
+          "dateApproved": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The date at which the Gateway moderators approved the scenery pack"
+          },
+          "dateDeclined": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The date at which the Gateway moderators declined the scenery pack"
+          },
+          "type": {
+            "type": "string",
+            "description": "Scenery type",
+            "enum": ["3D", "2D"],
+            "example": "3D"
+          },
+          "features": {
+            "type": "string",
+            "nullable": true,
+            "description": "A comma-separated list of applicable scenery features"
+          },
+          "artistComments": {
+            "type": "string",
+            "description": "Comments from when the artist submitted the scenery pack"
+          },
+          "moderatorComments": {
+            "type": "string",
+            "description": "Semicolon-separated list of all comments made by the moderator"
+          },
+          "masterZipBlob": {
+            "type": "string",
+            "format": "byte",
+            "description": "The base64-encoded ZIP file that contains the scenery pack. To get a usable ZIP file, base64-decode this string, then write it to a .zip file."
+          },
+          "additionalMetadata": {
+            "type": "object",
+            "description": "Zero or more key-value pairs associating metadata fields with string values",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GatewayStats": {
+        "type": "object",
+        "description": "Statistics about the Gateway database",
+        "properties": {
+          "airports": {
+            "type": "integer",
+            "description": "The number of distinct airports in the Gateway database (counts airports, not scenery packs)",
+            "example": 37245
+          },
+          "userSceneryPacks": {
+            "type": "integer",
+            "description": "The number of scenery packs submitted by Gateway users (excluding WEDbot automated uploads)",
+            "example": 45000
+          },
+          "sceneryPacks3D": {
+            "type": "integer",
+            "description": "The number of scenery packs submitted that include 3D objects",
+            "example": 12000
+          },
+          "artists": {
+            "type": "integer",
+            "description": "The number of registered users on the Gateway",
+            "example": 8500
+          }
+        }
+      },
+      "Release": {
+        "type": "object",
+        "description": "Information about an X-Plane release and when Gateway scenery was exported for it",
+        "properties": {
+          "Version": {
+            "type": "string",
+            "description": "An X-Plane version string",
+            "example": "12.00"
+          },
+          "Date": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The date at which the Gateway exported all recommended airports for this version of X-Plane"
+          }
+        }
+      }
+    }
+  }
+}
